@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Downhill Biking 3D</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #1a1a2e;
+        }
+        #gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        #hud {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: #fff;
+            text-shadow: 0 0 10px rgba(0, 255, 255, 0.8);
+            z-index: 100;
+        }
+        #speed {
+            font-size: 48px;
+            font-weight: bold;
+            color: #00ffff;
+        }
+        #speedLabel {
+            font-size: 16px;
+            color: #888;
+        }
+        #score {
+            font-size: 32px;
+            margin-top: 10px;
+            color: #ff00ff;
+        }
+        #combo {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 64px;
+            font-weight: bold;
+            color: #ffff00;
+            text-shadow: 0 0 20px rgba(255, 255, 0, 0.8);
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+            z-index: 100;
+        }
+        #controls {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            color: #888;
+            font-size: 14px;
+            z-index: 100;
+        }
+        #gameOver {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            z-index: 200;
+        }
+        #wrecked {
+            font-size: 120px;
+            font-weight: bold;
+            color: #ff0000;
+            text-shadow: 0 0 30px rgba(255, 0, 0, 0.8);
+            margin-bottom: 30px;
+        }
+        #restartBtn {
+            padding: 20px 60px;
+            font-size: 24px;
+            background: linear-gradient(135deg, #00ffff, #ff00ff);
+            border: none;
+            border-radius: 10px;
+            color: #fff;
+            cursor: pointer;
+            text-transform: uppercase;
+            font-weight: bold;
+            transition: transform 0.2s;
+        }
+        #restartBtn:hover {
+            transform: scale(1.1);
+        }
+        #stuntDisplay {
+            position: absolute;
+            top: 100px;
+            left: 20px;
+            color: #00ff00;
+            font-size: 20px;
+            text-shadow: 0 0 10px rgba(0, 255, 0, 0.8);
+            z-index: 100;
+        }
+        #nameInput {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            z-index: 300;
+        }
+        #nameInput h1 {
+            color: #00ffff;
+            font-size: 48px;
+            margin-bottom: 30px;
+            text-shadow: 0 0 20px rgba(0, 255, 255, 0.8);
+        }
+        #nameInput input {
+            padding: 15px 30px;
+            font-size: 24px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid #00ffff;
+            border-radius: 10px;
+            color: #fff;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        #nameInput button {
+            padding: 15px 40px;
+            font-size: 24px;
+            background: linear-gradient(135deg, #00ffff, #ff00ff);
+            border: none;
+            border-radius: 10px;
+            color: #fff;
+            cursor: pointer;
+            text-transform: uppercase;
+            font-weight: bold;
+        }
+        #playerNameLabel {
+            position: absolute;
+            color: #fff;
+            font-size: 16px;
+            font-weight: bold;
+            text-shadow: 0 0 5px rgba(0, 0, 0, 0.8);
+            pointer-events: none;
+            z-index: 50;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="hud">
+        <div id="speed">0</div>
+        <div id="speedLabel">KM/H</div>
+        <div id="score">SCORE: 0</div>
+    </div>
+    
+    <div id="stuntDisplay"></div>
+    
+    <div id="combo"></div>
+    
+    <div id="controls">
+        W - Pedal | S - Brake | A/D - Steer | Space - Jump | Shift - Boost
+    </div>
+    
+    <div id="gameOver">
+        <div id="wrecked">WRECKED</div>
+        <button id="restartBtn">Yeniden Dene</button>
+    </div>
+    
+    <div id="nameInput">
+        <h1>DOWNHILL BIKING 3D</h1>
+        <input type="text" id="playerName" placeholder="Enter your name" maxlength="15">
+        <button id="startBtn">START GAME</button>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // Game State
+        let gameState = {
+            speed: 0,
+            maxSpeed: 120,
+            score: 0,
+            combo: 0,
+            multiplier: 1,
+            airborne: false,
+            airTime: 0,
+            stuntPoints: 0,
+            crashed: false,
+            bikeRotation: { x: 0, y: 0, z: 0 },
+            targetRotation: { x: 0, y: 0, z: 0 },
+            velocity: { x: 0, y: 0, z: 0 },
+            position: { x: 0, y: 2, z: 0 },
+            onGround: true,
+            stuntType: null,
+            stuntProgress: 0
+        };
+
+        // Player Name
+        let playerName = "Player";
+        let playerId = null;
+        let ws = null;
+        let otherPlayers = new Map();
+        
+        // Controls
+        const keys = {
+            forward: false,
+            backward: false,
+            left: false,
+            right: false,
+            space: false,
+            shift: false
+        };
+
+        // Three.js Setup
+        const canvas = document.getElementById('gameCanvas');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x1a1a2e);
+        scene.fog = new THREE.FogExp2(0x1a1a2e, 0.015);
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0x404040, 0.5);
+        scene.add(ambientLight);
+
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+        directionalLight.position.set(10, 20, 10);
+        directionalLight.castShadow = true;
+        directionalLight.shadow.mapSize.width = 2048;
+        directionalLight.shadow.mapSize.height = 2048;
+        directionalLight.shadow.camera.near = 0.5;
+        directionalLight.shadow.camera.far = 500;
+        directionalLight.shadow.camera.left = -100;
+        directionalLight.shadow.camera.right = 100;
+        directionalLight.shadow.camera.top = 100;
+        directionalLight.shadow.camera.bottom = -100;
+        scene.add(directionalLight);
+
+        // Track Generation
+        const trackSegments = [];
+        const trackWidth = 12;
+        const segmentLength = 15;
+        const totalSegments = 500;
+
+        function createTrack() {
+            // Clear existing track
+            trackSegments.forEach(seg => scene.remove(seg.mesh));
+            trackSegments.length = 0;
+
+            let currentZ = 0;
+            let currentX = 0;
+            let currentY = 0;
+            let curveAccumulator = 0;
+
+            for (let i = 0; i < totalSegments; i++) {
+                const segment = {
+                    z: currentZ,
+                    x: currentX,
+                    y: currentY,
+                    width: trackWidth,
+                    hasRamp: false,
+                    rampHeight: 0,
+                    curve: 0,
+                    isLoop: false,
+                    loopRadius: 0
+                };
+
+                // Add more dramatic curves
+                if (i > 10 && i < totalSegments - 20) {
+                    if (Math.random() < 0.4) {
+                        segment.curve = (Math.random() - 0.5) * 1.2;
+                        curveAccumulator += segment.curve;
+                    }
+                }
+
+                // Add 360 loops occasionally
+                if (i > 50 && i < totalSegments - 50 && Math.random() < 0.03) {
+                    segment.isLoop = true;
+                    segment.loopRadius = 15 + Math.random() * 10;
+                }
+
+                // Add more ramps with varying heights
+                if (i > 15 && i < totalSegments - 15 && Math.random() < 0.25) {
+                    segment.hasRamp = true;
+                    segment.rampHeight = 3 + Math.random() * 5;
+                }
+
+                // Flat ground (no slope)
+                const slope = 0;
+                currentY = 0;
+
+                // Apply curve
+                currentX += segment.curve * segmentLength;
+                currentZ += segmentLength;
+
+                // Create segment mesh
+                const geometry = new THREE.BoxGeometry(trackWidth, 1, segmentLength);
+                const material = new THREE.MeshLambertMaterial({ 
+                    color: 0x8B4513,
+                    flatShading: true
+                });
+                const mesh = new THREE.Mesh(geometry, material);
+                
+                mesh.position.set(currentX, currentY, currentZ);
+                mesh.rotation.z = segment.curve * 0.2;
+                mesh.receiveShadow = true;
+                mesh.castShadow = true;
+
+                if (segment.hasRamp) {
+                    const rampGeometry = new THREE.BoxGeometry(trackWidth, segment.rampHeight, segmentLength * 0.4);
+                    const rampMaterial = new THREE.MeshLambertMaterial({ 
+                        color: 0x654321,
+                        flatShading: true
+                    });
+                    const ramp = new THREE.Mesh(rampGeometry, rampMaterial);
+                    ramp.position.set(0, segment.rampHeight / 2 + 0.5, segmentLength * 0.3);
+                    ramp.rotation.x = -0.4;
+                    mesh.add(ramp);
+                }
+
+                // Create loop visualization
+                if (segment.isLoop) {
+                    const loopGeometry = new THREE.TorusGeometry(segment.loopRadius, 2, 8, 32);
+                    const loopMaterial = new THREE.MeshLambertMaterial({ 
+                        color: 0x444444,
+                        flatShading: true
+                    });
+                    const loop = new THREE.Mesh(loopGeometry, loopMaterial);
+                    loop.position.set(0, segment.loopRadius, segmentLength * 0.5);
+                    loop.rotation.y = Math.PI / 2;
+                    mesh.add(loop);
+                }
+
+                scene.add(mesh);
+                segment.mesh = mesh;
+                trackSegments.push(segment);
+
+                // Add trees and rocks
+                addEnvironment(currentX, currentY, currentZ, i);
+            }
+        }
+
+        function addEnvironment(x, y, z, segmentIndex) {
+            if (segmentIndex < 5 || segmentIndex > totalSegments - 5) return;
+
+            // City Buildings
+            const numBuildings = Math.floor(Math.random() * 4);
+            for (let b = 0; b < numBuildings; b++) {
+                const side = Math.random() < 0.5 ? -1 : 1;
+                const buildingX = x + side * (trackWidth / 2 + 8 + Math.random() * 15);
+                const buildingZ = z + (Math.random() - 0.5) * segmentLength;
+
+                const height = 5 + Math.random() * 20;
+                const width = 3 + Math.random() * 4;
+                const depth = 3 + Math.random() * 4;
+
+                const buildingGeometry = new THREE.BoxGeometry(width, height, depth);
+                const buildingColors = [0x444466, 0x555577, 0x666688, 0x777799, 0x8888aa];
+                const buildingMaterial = new THREE.MeshLambertMaterial({ 
+                    color: buildingColors[Math.floor(Math.random() * buildingColors.length)],
+                    flatShading: true
+                });
+                const building = new THREE.Mesh(buildingGeometry, buildingMaterial);
+                building.position.set(buildingX, y + height / 2, buildingZ);
+                building.castShadow = true;
+                building.receiveShadow = true;
+
+                // Add windows
+                const windowGeometry = new THREE.BoxGeometry(0.3, 0.5, 0.1);
+                const windowMaterial = new THREE.MeshBasicMaterial({ color: 0xffff00 });
+                for (let wy = 1; wy < height - 1; wy += 2) {
+                    for (let wx = -width/2 + 0.5; wx < width/2 - 0.5; wx += 1) {
+                        const windowMesh = new THREE.Mesh(windowGeometry, windowMaterial);
+                        windowMesh.position.set(wx, wy - height/2, depth/2 + 0.05);
+                        building.add(windowMesh);
+                    }
+                }
+
+                scene.add(building);
+            }
+
+            // Street lights
+            if (Math.random() < 0.3) {
+                const side = Math.random() < 0.5 ? -1 : 1;
+                const lightX = x + side * (trackWidth / 2 + 2);
+                const lightZ = z + (Math.random() - 0.5) * segmentLength;
+
+                const poleGeometry = new THREE.CylinderGeometry(0.1, 0.1, 4, 8);
+                const poleMaterial = new THREE.MeshLambertMaterial({ color: 0x333333 });
+                const pole = new THREE.Mesh(poleGeometry, poleMaterial);
+                pole.position.set(lightX, y + 2, lightZ);
+                pole.castShadow = true;
+
+                const lightGeometry = new THREE.SphereGeometry(0.3, 8, 8);
+                const lightMaterial = new THREE.MeshBasicMaterial({ color: 0xffffaa });
+                const lightMesh = new THREE.Mesh(lightGeometry, lightMaterial);
+                lightMesh.position.set(0, 2, 0);
+                pole.add(lightMesh);
+
+                scene.add(pole);
+            }
+        }
+
+        // Bike Model
+        let bike;
+        let bikeGroup;
+
+        function createBike() {
+            if (bikeGroup) scene.remove(bikeGroup);
+
+            bikeGroup = new THREE.Group();
+
+            // Wheels
+            const wheelGeometry = new THREE.TorusGeometry(0.5, 0.1, 8, 16);
+            const wheelMaterial = new THREE.MeshLambertMaterial({ color: 0x111111 });
+
+            const frontWheel = new THREE.Mesh(wheelGeometry, wheelMaterial);
+            frontWheel.position.set(0, 0.5, 1);
+            frontWheel.rotation.y = Math.PI / 2;
+            bikeGroup.add(frontWheel);
+
+            const backWheel = new THREE.Mesh(wheelGeometry, wheelMaterial);
+            backWheel.position.set(0, 0.5, -1);
+            backWheel.rotation.y = Math.PI / 2;
+            bikeGroup.add(backWheel);
+
+            // Frame
+            const frameMaterial = new THREE.MeshLambertMaterial({ color: 0x666666 });
+
+            // Main frame
+            const frameGeometry = new THREE.CylinderGeometry(0.08, 0.08, 2, 8);
+            const frame = new THREE.Mesh(frameGeometry, frameMaterial);
+            frame.rotation.x = Math.PI / 2;
+            frame.position.set(0, 0.7, 0);
+            bikeGroup.add(frame);
+
+            // Fork
+            const forkGeometry = new THREE.CylinderGeometry(0.05, 0.05, 1.2, 8);
+            const fork = new THREE.Mesh(forkGeometry, frameMaterial);
+            fork.position.set(0, 0.9, 1);
+            fork.rotation.x = 0.3;
+            bikeGroup.add(fork);
+
+            // Seat post
+            const seatPostGeometry = new THREE.CylinderGeometry(0.05, 0.05, 0.8, 8);
+            const seatPost = new THREE.Mesh(seatPostGeometry, frameMaterial);
+            seatPost.position.set(0, 1.1, -0.3);
+            bikeGroup.add(seatPost);
+
+            // Seat
+            const seatGeometry = new THREE.BoxGeometry(0.3, 0.1, 0.5);
+            const seatMaterial = new THREE.MeshLambertMaterial({ color: 0x222222 });
+            const seat = new THREE.Mesh(seatGeometry, seatMaterial);
+            seat.position.set(0, 1.5, -0.3);
+            bikeGroup.add(seat);
+
+            // Rider (simple cube)
+            const riderGeometry = new THREE.BoxGeometry(0.4, 0.8, 0.3);
+            const riderMaterial = new THREE.MeshLambertMaterial({ color: 0xff4444 });
+            const rider = new THREE.Mesh(riderGeometry, riderMaterial);
+            rider.position.set(0, 2, 0);
+            bikeGroup.add(rider);
+
+            // Handlebars
+            const handlebarGeometry = new THREE.CylinderGeometry(0.04, 0.04, 1, 8);
+            const handlebar = new THREE.Mesh(handlebarGeometry, frameMaterial);
+            handlebar.position.set(0, 1.3, 1);
+            handlebar.rotation.z = Math.PI / 2;
+            bikeGroup.add(handlebar);
+
+            bikeGroup.castShadow = true;
+            bikeGroup.position.set(0, 2, 0);
+
+            scene.add(bikeGroup);
+            bike = bikeGroup;
+        }
+
+        // Physics
+        const gravity = -20;
+        const friction = 0.98;
+        const offTrackFriction = 0.92;
+        const brakeForce = 0.95;
+        const acceleration = 2.0;
+        const jumpForce = 12;
+        const boostMultiplier = 2.0;
+
+        function updatePhysics(delta) {
+            if (gameState.crashed) return;
+
+            const currentSegment = getCurrentSegment();
+            if (!currentSegment) return;
+
+            // Get track properties at current position
+            const trackY = getTrackHeight(gameState.position.x, gameState.position.z);
+            const trackSlope = getTrackSlope(gameState.position.x, gameState.position.z);
+
+            // Check if on track
+            const onTrack = isOnTrack(gameState.position.x, gameState.position.z);
+
+            // Gravity
+            if (!gameState.onGround) {
+                gameState.velocity.y += gravity * delta;
+            }
+
+            // Apply controls - W to accelerate (must hold)
+            if (keys.forward && gameState.onGround) {
+                gameState.speed += acceleration * delta * 3;
+            }
+
+            // S to brake
+            if (keys.backward) {
+                gameState.speed *= brakeForce;
+            }
+
+            // Space to jump
+            if (keys.space && gameState.onGround && !gameState.airborne) {
+                gameState.velocity.y = jumpForce;
+                gameState.onGround = false;
+                gameState.airborne = true;
+                gameState.airTime = 0;
+            }
+
+            // Shift boost
+            if (keys.shift) {
+                gameState.speed += acceleration * delta * 3;
+                gameState.maxSpeed = 180;
+            } else {
+                gameState.maxSpeed = 120;
+            }
+
+            // Steering
+            if (keys.left) {
+                gameState.velocity.x += 2.0 * delta;
+                gameState.targetRotation.z = Math.max(gameState.targetRotation.z - 0.15, -0.6);
+            } else if (keys.right) {
+                gameState.velocity.x -= 2.0 * delta;
+                gameState.targetRotation.z = Math.min(gameState.targetRotation.z + 0.15, 0.6);
+            } else {
+                gameState.targetRotation.z *= 0.95;
+            }
+
+            // Apply friction
+            if (onTrack) {
+                gameState.speed *= friction;
+            } else {
+                gameState.speed *= offTrackFriction;
+            }
+
+            // Clamp speed
+            gameState.speed = Math.min(gameState.speed, gameState.maxSpeed);
+            gameState.speed = Math.max(gameState.speed, 0);
+
+            // Update position
+            gameState.position.z += gameState.speed * delta;
+            gameState.position.x += gameState.velocity.x * delta;
+            gameState.position.y += gameState.velocity.y * delta;
+
+            // Check for ground collision
+            if (gameState.position.y <= trackY) {
+                if (gameState.airborne) {
+                    // Landing
+                    handleLanding();
+                }
+                gameState.position.y = trackY;
+                gameState.velocity.y = 0;
+                gameState.onGround = true;
+                gameState.airborne = false;
+                
+                // Check for ramps
+                if (currentSegment.hasRamp) {
+                    const rampZ = currentSegment.z + segmentLength * 0.25;
+                    const distToRamp = Math.abs(gameState.position.z - rampZ);
+                    if (distToRamp < segmentLength * 0.3 && gameState.speed > 30) {
+                        gameState.velocity.y = currentSegment.rampHeight * 0.8;
+                        gameState.onGround = false;
+                        gameState.airborne = true;
+                        gameState.airTime = 0;
+                    }
+                }
+            } else {
+                gameState.onGround = false;
+                gameState.airborne = true;
+                gameState.airTime += delta;
+            }
+
+            // Smooth rotation
+            gameState.bikeRotation.x += (gameState.targetRotation.x - gameState.bikeRotation.x) * 0.1;
+            gameState.bikeRotation.y += (gameState.targetRotation.y - gameState.bikeRotation.y) * 0.1;
+            gameState.bikeRotation.z += (gameState.targetRotation.z - gameState.bikeRotation.z) * 0.1;
+
+            // Track stunt progress
+            if (gameState.airborne && gameState.stuntType) {
+                if (gameState.stuntType === 'backflip' || gameState.stuntType === 'frontflip') {
+                    gameState.stuntProgress = Math.abs(gameState.bikeRotation.x) / (Math.PI * 2);
+                } else {
+                    gameState.stuntProgress = Math.abs(gameState.bikeRotation.y) / (Math.PI * 2);
+                }
+            }
+
+            // Update bike position and rotation
+            bike.position.set(gameState.position.x, gameState.position.y, gameState.position.z);
+            bike.rotation.set(gameState.bikeRotation.x, gameState.bikeRotation.y, gameState.bikeRotation.z);
+
+            // Update camera
+            updateCamera();
+
+            // Update HUD
+            updateHUD();
+        }
+
+        function getCurrentSegment() {
+            for (let i = 0; i < trackSegments.length; i++) {
+                const seg = trackSegments[i];
+                if (gameState.position.z >= seg.z - segmentLength / 2 && 
+                    gameState.position.z <= seg.z + segmentLength / 2) {
+                    return seg;
+                }
+            }
+            return trackSegments[0];
+        }
+
+        function getTrackHeight(x, z) {
+            const segment = getCurrentSegment();
+            if (!segment) return 0;
+            
+            const localZ = z - segment.z;
+            const height = segment.y + Math.tan(segment.mesh.rotation.x) * localZ;
+            
+            // Add ramp height if on ramp
+            if (segment.hasRamp) {
+                const rampZ = segment.z + segmentLength * 0.25;
+                const distToRamp = Math.abs(z - rampZ);
+                if (distToRamp < segmentLength * 0.3) {
+                    const rampProgress = 1 - (distToRamp / (segmentLength * 0.3));
+                    return height + segment.rampHeight * rampProgress * Math.sin(rampProgress * Math.PI);
+                }
+            }
+            
+            return height;
+        }
+
+        function getTrackSlope(x, z) {
+            const segment = getCurrentSegment();
+            if (!segment) return 0;
+            return segment.mesh.rotation.x * 10;
+        }
+
+        function isOnTrack(x, z) {
+            const segment = getCurrentSegment();
+            if (!segment) return false;
+            
+            const localX = x - segment.x;
+            const trackHalfWidth = trackWidth / 2;
+            
+            return Math.abs(localX) < trackHalfWidth;
+        }
+
+        function handleLanding() {
+            const rotationMagnitude = Math.abs(gameState.bikeRotation.x) + Math.abs(gameState.bikeRotation.y);
+            
+            if (rotationMagnitude > 1.5) {
+                // Crash
+                crash();
+            } else {
+                // Successful landing
+                if (gameState.stuntType && gameState.stuntProgress >= 0.8) {
+                    const stuntMultiplier = Math.floor(gameState.stuntProgress) + 1;
+                    const basePoints = 100 * stuntMultiplier;
+                    gameState.stuntPoints += basePoints;
+                    gameState.multiplier = Math.min(gameState.multiplier + 1, 5);
+                    
+                    showCombo(`${gameState.stuntType.toUpperCase()} x${stuntMultiplier}`);
+                }
+                
+                if (gameState.stuntPoints > 0) {
+                    gameState.score += gameState.stuntPoints * gameState.multiplier;
+                    gameState.stuntPoints = 0;
+                    gameState.multiplier = 1;
+                }
+                
+                // Reset rotation
+                gameState.targetRotation.x = 0;
+                gameState.targetRotation.y = 0;
+                gameState.stuntType = null;
+                gameState.stuntProgress = 0;
+            }
+        }
+
+        function crash() {
+            gameState.crashed = true;
+            gameState.stuntPoints = 0;
+            gameState.multiplier = 1;
+            
+            document.getElementById('gameOver').style.display = 'flex';
+        }
+
+        function showCombo(text) {
+            const combo = document.getElementById('combo');
+            combo.textContent = text;
+            combo.style.opacity = 1;
+            
+            setTimeout(() => {
+                combo.style.opacity = 0;
+            }, 1500);
+        }
+
+        function updateCamera() {
+            const cameraOffset = new THREE.Vector3(0, 4, -8);
+            const speedFactor = gameState.speed / gameState.maxSpeed;
+            
+            cameraOffset.z -= speedFactor * 3;
+            cameraOffset.y += speedFactor * 1;
+            
+            const targetPosition = new THREE.Vector3(
+                gameState.position.x,
+                gameState.position.y,
+                gameState.position.z
+            );
+            
+            camera.position.lerp(targetPosition.clone().add(cameraOffset), 0.1);
+            camera.lookAt(targetPosition);
+            
+            // Update light position to follow bike
+            directionalLight.position.set(
+                gameState.position.x + 10,
+                gameState.position.y + 20,
+                gameState.position.z + 10
+            );
+            directionalLight.target.position.copy(targetPosition);
+        }
+
+        function updateHUD() {
+            document.getElementById('speed').textContent = Math.floor(gameState.speed);
+            document.getElementById('score').textContent = `SCORE: ${gameState.score}`;
+            
+            let stuntText = '';
+            if (gameState.airborne) {
+                stuntText = `AIR TIME: ${gameState.airTime.toFixed(1)}s`;
+                if (gameState.stuntType) {
+                    stuntText += ` | ${gameState.stuntType.toUpperCase()}: ${(gameState.stuntProgress * 100).toFixed(0)}%`;
+                }
+            }
+            if (gameState.stuntPoints > 0) {
+                stuntText += ` | +${gameState.stuntPoints} (x${gameState.multiplier})`;
+            }
+            document.getElementById('stuntDisplay').textContent = stuntText;
+        }
+
+        function resetGame() {
+            gameState.speed = 0;
+            gameState.score = 0;
+            gameState.combo = 0;
+            gameState.multiplier = 1;
+            gameState.airborne = false;
+            gameState.airTime = 0;
+            gameState.stuntPoints = 0;
+            gameState.crashed = false;
+            gameState.bikeRotation = { x: 0, y: 0, z: 0 };
+            gameState.targetRotation = { x: 0, y: 0, z: 0 };
+            gameState.velocity = { x: 0, y: 0, z: 0 };
+            gameState.position = { x: 0, y: 2, z: 0 };
+            gameState.onGround = true;
+            gameState.stuntType = null;
+            gameState.stuntProgress = 0;
+
+            document.getElementById('gameOver').style.display = 'none';
+            
+            createTrack();
+            createBike();
+        }
+
+        // Input handling
+        document.addEventListener('keydown', (e) => {
+            switch(e.key.toLowerCase()) {
+                case 'w':
+                case 'arrowup':
+                    keys.forward = true;
+                    break;
+                case 's':
+                case 'arrowdown':
+                    keys.backward = true;
+                    break;
+                case 'a':
+                case 'arrowleft':
+                    keys.left = true;
+                    break;
+                case 'd':
+                case 'arrowright':
+                    keys.right = true;
+                    break;
+                case ' ':
+                    keys.space = true;
+                    e.preventDefault();
+                    break;
+                case 'shift':
+                    keys.shift = true;
+                    break;
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            switch(e.key.toLowerCase()) {
+                case 'w':
+                case 'arrowup':
+                    keys.forward = false;
+                    break;
+                case 's':
+                case 'arrowdown':
+                    keys.backward = false;
+                    break;
+                case 'a':
+                case 'arrowleft':
+                    keys.left = false;
+                    break;
+                case 'd':
+                case 'arrowright':
+                    keys.right = false;
+                    break;
+                case ' ':
+                    keys.space = false;
+                    break;
+                case 'shift':
+                    keys.shift = false;
+                    break;
+            }
+        });
+
+        document.getElementById('restartBtn').addEventListener('click', resetGame);
+
+        // Window resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Game loop
+        let lastTime = 0;
+        function animate(time) {
+            requestAnimationFrame(animate);
+            
+            const delta = Math.min((time - lastTime) / 1000, 0.1);
+            lastTime = time;
+            
+            updatePhysics(delta);
+            renderer.render(scene, camera);
+        }
+
+        // Name input handling
+        document.getElementById('startBtn').addEventListener('click', () => {
+            const nameInput = document.getElementById('playerName').value.trim();
+            if (nameInput) {
+                playerName = nameInput;
+            }
+            document.getElementById('nameInput').style.display = 'none';
+            
+            // Connect to WebSocket server
+            connectToServer();
+            
+            createTrack();
+            createBike();
+            animate(0);
+        });
+
+        document.getElementById('playerName').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                document.getElementById('startBtn').click();
+            }
+        });
+
+        // WebSocket Connection
+        function connectToServer() {
+            ws = new WebSocket('ws://localhost:3000');
+            
+            ws.onopen = () => {
+                console.log('Connected to server');
+                ws.send(JSON.stringify({ type: 'join', name: playerName }));
+            };
+            
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                
+                if (data.type === 'init') {
+                    playerId = data.id;
+                    console.log('Player ID:', playerId);
+                } else if (data.type === 'playerJoined') {
+                    createOtherPlayer(data.player);
+                } else if (data.type === 'playerUpdate') {
+                    updateOtherPlayer(data.id, data.position, data.rotation, data.speed);
+                } else if (data.type === 'playerLeft') {
+                    removeOtherPlayer(data.id);
+                }
+            };
+            
+            ws.onclose = () => {
+                console.log('Disconnected from server');
+            };
+            
+            ws.onerror = (error) => {
+                console.error('WebSocket error:', error);
+            };
+        }
+        
+        function createOtherPlayer(playerData) {
+            if (otherPlayers.has(playerData.id)) return;
+            
+            const playerGroup = new THREE.Group();
+            
+            // Wheels
+            const wheelGeometry = new THREE.TorusGeometry(0.5, 0.1, 8, 16);
+            const wheelMaterial = new THREE.MeshLambertMaterial({ color: 0x111111 });
+            
+            const frontWheel = new THREE.Mesh(wheelGeometry, wheelMaterial);
+            frontWheel.position.set(0, 0.5, 1);
+            frontWheel.rotation.y = Math.PI / 2;
+            playerGroup.add(frontWheel);
+            
+            const backWheel = new THREE.Mesh(wheelGeometry, wheelMaterial);
+            backWheel.position.set(0, 0.5, -1);
+            backWheel.rotation.y = Math.PI / 2;
+            playerGroup.add(backWheel);
+            
+            // Frame
+            const frameMaterial = new THREE.MeshLambertMaterial({ color: playerData.color });
+            
+            const frameGeometry = new THREE.CylinderGeometry(0.08, 0.08, 2, 8);
+            const frame = new THREE.Mesh(frameGeometry, frameMaterial);
+            frame.rotation.x = Math.PI / 2;
+            frame.position.set(0, 0.7, 0);
+            playerGroup.add(frame);
+            
+            // Rider
+            const riderGeometry = new THREE.BoxGeometry(0.4, 0.8, 0.3);
+            const riderMaterial = new THREE.MeshLambertMaterial({ color: playerData.color });
+            const rider = new THREE.Mesh(riderGeometry, riderMaterial);
+            rider.position.set(0, 2, 0);
+            playerGroup.add(rider);
+            
+            playerGroup.position.set(playerData.position.x, playerData.position.y, playerData.position.z);
+            playerGroup.castShadow = true;
+            scene.add(playerGroup);
+            
+            // Create name label
+            const labelDiv = document.createElement('div');
+            labelDiv.className = 'playerNameLabel';
+            labelDiv.id = `playerLabel${playerData.id}`;
+            labelDiv.style.color = '#' + playerData.color.toString(16).padStart(6, '0');
+            labelDiv.textContent = playerData.name;
+            document.body.appendChild(labelDiv);
+            
+            otherPlayers.set(playerData.id, {
+                mesh: playerGroup,
+                label: labelDiv,
+                name: playerData.name,
+                color: playerData.color
+            });
+        }
+        
+        function updateOtherPlayer(id, position, rotation, speed) {
+            const player = otherPlayers.get(id);
+            if (player) {
+                player.mesh.position.set(position.x, position.y, position.z);
+                player.mesh.rotation.set(rotation.x, rotation.y, rotation.z);
+                updateLabelPosition(player.label, position.x, position.y + 3, position.z);
+            }
+        }
+        
+        function removeOtherPlayer(id) {
+            const player = otherPlayers.get(id);
+            if (player) {
+                scene.remove(player.mesh);
+                player.label.remove();
+                otherPlayers.delete(id);
+            }
+        }
+        
+        function updateLabelPosition(label, x, y, z) {
+            const vector = new THREE.Vector3(x, y, z);
+            vector.project(camera);
+            
+            const screenX = (vector.x * 0.5 + 0.5) * window.innerWidth;
+            const screenY = (-(vector.y * 0.5) + 0.5) * window.innerHeight;
+            
+            if (vector.z < 1) {
+                label.style.display = 'block';
+                label.style.left = screenX + 'px';
+                label.style.top = screenY + 'px';
+            } else {
+                label.style.display = 'none';
+            }
+        }
+        
+        // Send position updates to server
+        setInterval(() => {
+            if (ws && ws.readyState === WebSocket.OPEN && playerId) {
+                ws.send(JSON.stringify({
+                    type: 'update',
+                    position: gameState.position,
+                    rotation: gameState.bikeRotation,
+                    speed: gameState.speed
+                }));
+            }
+        }, 50);
+    </script>
+</body>
+</html>
